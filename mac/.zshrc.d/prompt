@@ -1,0 +1,40 @@
+# Prompt colors (zsh: %{...%} marks non-printing sequences)
+export black=$'%{\e[0;38;5;0m%}'
+export red=$'%{\e[0;38;5;1m%}'
+export orange=$'%{\e[0;38;5;130m%}'
+export green=$'%{\e[0;38;5;2m%}'
+export yellow=$'%{\e[0;38;5;3m%}'
+export blue=$'%{\e[0;38;5;4m%}'
+export bblue=$'%{\e[0;38;5;12m%}'
+export magenta=$'%{\e[0;38;5;55m%}'
+export cyan=$'%{\e[0;38;5;6m%}'
+export white=$'%{\e[0;38;5;7m%}'
+export coldblue=$'%{\e[0;38;5;33m%}'
+export smoothblue=$'%{\e[0;38;5;111m%}'
+export iceblue=$'%{\e[0;38;5;45m%}'
+export turqoise=$'%{\e[0;38;5;50m%}'
+export smoothgreen=$'%{\e[0;38;5;42m%}'
+
+# Allow $(...) and ${...} inside PROMPT to be evaluated
+setopt prompt_subst
+
+# Fill the top border up to the terminal width
+function prompt_precmd {
+    local d=$(date "+%a, %d %b %y")
+    local plain="┌─(${USER}@${HOST%%.*} $d)─(${PWD})─┐"
+    local fillsize=$(( COLUMNS - ${#plain} ))
+    fill=""
+    while (( fillsize > 0 )); do
+        fill+="─"
+        (( fillsize-- ))
+    done
+}
+
+# Register the precmd hook (does not clobber z.sh's own hook)
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd prompt_precmd
+
+# Two-line prompt:
+# ┌─(user@host date)─(cwd)─┐
+# └─(time git-branch exit-code)─>
+PROMPT="${bblue}┌─(${orange}%n@%m \$(date '+%a, %d %b %y')${bblue})─\${fill}─(${orange}\${PWD}${bblue})─┐"$'\n'"${bblue}└─(${orange}\$(date '+%H:%M') \$(parse_git_branch) %?${bblue})─>${coldblue} "

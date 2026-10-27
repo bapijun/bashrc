@@ -1,32 +1,21 @@
 ############################################################
-# Simple but Cute and Helpful (TM) Bash Settings
+# Simple but Cute and Helpful (TM) Shell Settings — macOS / zsh
 #
 # cat feedback >> "bapijun@gmail.com"
 ############################################################
 
-#!/usr/bin/env bash
-# ${HOME}/.bashrc: executed by bash(1) for non-login shells.
 # If not running interactively, don't do anything
+[[ -o interactive ]] || return
 
-[ -z "$PS1" ] && return
+# Distribute zshrc into smaller, more specific files
+source ~/.zshrc.d/defaults
+source ~/.zshrc.d/functions
+source ~/.zshrc.d/exports
+source ~/.zshrc.d/git      # Conveniences - Display current branch etc
+source ~/.zshrc.d/alias    # Alias - your define
+source ~/.zshrc.d/prompt   # Fancy prompt with time and current working dir
 
-# User Info
-
-
-# Distribute bashrc into smaller, more specific files
-
-source ~/.shells/defaults
-source ~/.shells/functions
-source ~/.shells/exports
-source ~/.shells/git      # Conveniences - Display current branch etc
-source ~/.shells/alias    # Alias - your define
-
-
-
-
-
-
-# Add z.sh fro automatic jump
+# Add z.sh for automatic jump
 # Maintains a jump-list of the directories you actually use
 # https://github.com/rupa/z/blob/master/z.sh
-. ~/.shells/z.sh
+. ~/.zshrc.d/z.sh

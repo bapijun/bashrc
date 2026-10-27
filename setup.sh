@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup.sh - install shell config (linux/.bashrc or mac/.zshrc + .shells) into $HOME
+# setup.sh - install shell config (linux: .bashrc + .shells, mac: .zshrc + .zshrc.d) into $HOME
 #
 # Usage:
 #   ./setup.sh                    # auto-detect OS, install (backs up existing files)
@@ -18,29 +18,32 @@ BACKUP=1
 SOURCE=1
 PLATFORM=""
 
-for arg in "$@"; do
-	case "$arg" in
+while [ "$#" -gt 0 ]; do
+	case "$1" in
 		--force)     FORCE=1 ;;
 		--no-backup) BACKUP=0 ;;
 		--no-source) SOURCE=0 ;;
 		--os)
-			# value passed in next arg
+			[ "$#" -ge 2 ] || { echo "ERROR: --os needs linux or mac." >&2; exit 1; }
+			PLATFORM="$2"
+			shift
 			;;
 		--os=*)
-			PLATFORM="${arg#--os=}"
+			PLATFORM="${1#--os=}"
 			;;
 		linux|mac)
-			PLATFORM="$arg"
+			PLATFORM="$1"
 			;;
 		-h|--help)
 			sed -n '2,14p' "$0"
 			exit 0
 			;;
 		*)
-			echo "Unknown option: $arg" >&2
+			echo "Unknown option: $1" >&2
 			exit 1
 			;;
 	esac
+	shift
 done
 
 if [ -z "$PLATFORM" ]; then
@@ -58,10 +61,12 @@ case "$PLATFORM" in
 	linux)
 		SHELL_FILE=".bashrc"
 		DEST_FILE="$HOME/.bashrc"
+		SHELLS_DIR=".shells"
 		;;
 	mac)
 		SHELL_FILE=".zshrc"
 		DEST_FILE="$HOME/.zshrc"
+		SHELLS_DIR=".zshrc.d"
 		;;
 	*)
 		echo "ERROR: unknown platform '$PLATFORM' (expected linux or mac)." >&2
@@ -71,10 +76,11 @@ esac
 
 SRC_DIR="$SCRIPT_DIR/$PLATFORM"
 SRC_SHELL="$SRC_DIR/$SHELL_FILE"
-SRC_SHELLS="$SRC_DIR/.shells"
+SRC_SHELLS="$SRC_DIR/$SHELLS_DIR"
+DEST_SHELLS="$HOME/$SHELLS_DIR"
 
 if [ ! -f "$SRC_SHELL" ] || [ ! -d "$SRC_SHELLS" ]; then
-	echo "ERROR: $SRC_DIR is missing $SHELL_FILE or .shells." >&2
+	echo "ERROR: $SRC_DIR is missing $SHELL_FILE or $SHELLS_DIR." >&2
 	exit 1
 fi
 
@@ -158,11 +164,15 @@ install_dir() {
 # ---------------------------------------------------------------------------
 echo "Platform: $PLATFORM"
 install_file "$SRC_SHELL" "$DEST_FILE"
-install_dir  "$SRC_SHELLS" "$HOME/.shells"
+install_dir  "$SRC_SHELLS" "$DEST_SHELLS"
 
 if [ "$SOURCE" -eq 1 ] && [ "$PLATFORM" = "linux" ]; then
 	echo "Sourcing ~/.bashrc ..."
 	. "$DEST_FILE"
 fi
 
-echo "Done. Open a new shell or run: source $DEST_FILE"
+if [ "$PLATFORM" = "mac" ]; then
+	echo "Done. Open a new terminal, or run in zsh: source ~/.zshrc"
+else
+	echo "Done. Open a new shell or run: source $DEST_FILE"
+fi

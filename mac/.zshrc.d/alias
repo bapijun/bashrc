@@ -1,0 +1,40 @@
+# Cute shell shortcuts
+
+# macOS BSD ls uses -G for colors (GNU's --color=auto is not supported)
+alias ls='ls -G'
+alias ll='ls -alFG'
+alias la='ls -alhG'
+alias l='ls -CFG'
+
+# Limit the number of packets sent by ping
+alias ping='ping -c 4'
+# send sigkill to the process
+alias killp="kill -s 9"
+
+# Colorized grep (BSD grep on macOS supports --color)
+alias grep='grep --color=auto'
+alias fgrep='fgrep --color=auto'
+alias egrep='egrep --color=auto'
+
+# make
+alias make='clear && make'
+alias m='make'
+
+# Some more, to avoid mistakes
+alias rm='rm -i'
+alias cp='cp -i'
+alias mv='mv -i'
+
+# Git Commands
+alias gpo='git push origin master'
+alias gp='git pull'
+alias gs='git status'
+alias gd='git diff'
+alias gr='git reflog'
+alias glf='git ls-files'
+
+# Quickly reload zshrc
+alias gogo='source ~/.zshrc'
+
+# python
+alias py='python3'

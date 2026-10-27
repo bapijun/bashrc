@@ -1,0 +1,21 @@
+# 19/12/09 11:51:08
+# Kirtika B Ruchandani <kirtibr@gmail.com>
+
+# Homebrew (Apple Silicon: /opt/homebrew, Intel: /usr/local)
+if [ -d /opt/homebrew/bin ]; then
+    export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
+fi
+
+export PATH=$HOME/scripts:$HOME/.local/bin:/usr/local/bin:$PATH
+
+export EDITOR='vim' ALTERNATE_EDITOR='vim' VISUAL='vim'
+
+# Shell colors
+export CLICOLOR="1"
+export LSCOLORS="Gxfxcxdxbxegedabagacad"
+
+# Prompt colors (zsh: %{...%} marks non-printing sequences)
+YELLOW=$'%{\e[1;33m%}'
+NO_COLOUR=$'%{\e[0m%}'
+GREEN=$'%{\e[1;32m%}'
+WHITE=$'%{\e[1;37m%}'

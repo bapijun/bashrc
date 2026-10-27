@@ -1,0 +1,34 @@
+############## HISTORY OPTIONS ################
+
+# History file and sizes
+HISTFILE=$HOME/.zsh_history
+HISTSIZE=100000
+SAVEHIST=2000000
+
+# Append (and share) history between sessions
+setopt appendhistory
+setopt extendedhistory
+setopt sharehistory
+setopt incappendhistory
+
+# Ignore duplicate lines and lines starting with a space
+setopt histignoredups
+setopt histignorespace
+
+############## GENERAL UI ################
+
+# Vim key-bindings
+bindkey -v
+
+############## INPUT ################
+
+# correct minor spelling errors in commands
+setopt correct
+# include dotfiles in wildcard expansion
+setopt globdots
+# match case-insensitively
+setopt nocaseglob
+
+# Enable programmable completion
+autoload -Uz compinit
+compinit -i
