@@ -37,4 +37,4 @@ add-zsh-hook precmd prompt_precmd
 # Two-line prompt:
 # ┌─(user@host date)─(cwd)─┐
 # └─(time git-branch exit-code)─>
-PROMPT="${bblue}┌─(${orange}%n@%m \$(date '+%a, %d %b %y')${bblue})─\${fill}─(${orange}\${PWD}${bblue})─┐"$'\n'"${bblue}└─(${orange}\$(date '+%H:%M') \$(parse_git_branch) %?${bblue})─>${coldblue} "
+PROMPT="${bblue}┌─(${orange}%n@%m \$(date '+%a, %d %b %y')${bblue})─\${fill}─(${orange}\${PWD}${bblue})─┐"$'\n'"${bblue}└─(${orange}\$(date '+%H:%M') %?${bblue})─>${coldblue} "
