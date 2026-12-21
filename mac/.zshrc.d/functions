@@ -93,6 +93,9 @@ function proxy-status() {
 #       rm -f <files>       → 强制直接删除（不进回收站）
 #       rm --clear         → 清空回收站
 function rm() {
+    # 默认开启交互确认（更安全）
+    local interactive=true
+    
     # 检查是否调用外部 rm 命令（避免递归）
     if [[ "$1" == "--external" ]]; then
         shift
@@ -100,8 +103,12 @@ function rm() {
         return $?
     fi
     
-    # 回收站目录（使用 /tmp，避免复杂路径和权限问题）
+    # 回收站目录（支持多用户，考虑 sudo 情况）
     local TRASH_DIR="/tmp/${USER}_trash"
+    # 如果是 sudo 操作，确保放到原始用户的回收站
+    if [[ -n "${SUDO_USER:-}" ]]; then
+        TRASH_DIR="/tmp/${SUDO_USER}_trash"
+    fi
     [[ ! -d "$TRASH_DIR" ]] && mkdir -p "$TRASH_DIR"
     
     # 清空回收站模式
@@ -119,13 +126,14 @@ function rm() {
     
     # 分离参数和文件
     local force=false
-    local interactive=false
     local files=()
     
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -f|--force)
                 force=true
+                # 强制模式下关闭交互确认
+                interactive=false
                 shift
                 ;;
             -i|--interactive)
@@ -154,10 +162,23 @@ function rm() {
         return 1
     fi
     
-    # 强制删除模式：直接调用原生 rm
+    # 强制删除模式：直接调用原生 rm (跳过所有函数逻辑)
     if [[ "$force" == "true" ]]; then
         command rm --external "${files[@]}"
         return $?
+    fi
+    
+    # 没有文件，显示帮助
+    if [[ ${#files[@]} -eq 0 ]]; then
+        echo "💡 智能回收站 rm（避免误删）"
+        echo "  普通模式：rm <files>         → 移动到回收站（默认确认）"
+        echo "  强制模式：rm -f <files>      → 直接删除（不进回收站）"
+        echo "  交互模式：rm -i <files>      → 确认后删除"
+        echo "  清空回收站：rm --clear"
+        echo ""
+        echo "✅ 默认安全：每次删除都需要确认"
+        echo "⚡ 快速删除：rm -f 跳过确认直接删除"
+        return 1
     fi
     
     # 逐个处理文件
