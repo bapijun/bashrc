@@ -58,3 +58,155 @@ function targz()
 {
     tar -zcf $1 $2
 }
+
+# ── 代理开关（默认关闭，需要时执行 proxy-on）──
+# 代理地址：Clash Verge / mihomo mixed-port
+PROXY_ADDR="127.0.0.1:7897"
+
+function proxy-on() {
+    export http_proxy="http://${PROXY_ADDR}"
+    export https_proxy="http://${PROXY_ADDR}"
+    export all_proxy="http://${PROXY_ADDR}"
+    export HTTP_PROXY="http://${PROXY_ADDR}"
+    export HTTPS_PROXY="http://${PROXY_ADDR}"
+    export ALL_PROXY="http://${PROXY_ADDR}"
+    export no_proxy="localhost,127.0.0.1,.local,::1"
+    export NO_PROXY="$no_proxy"
+    echo "✅ 代理已开启：http://${PROXY_ADDR}"
+}
+
+function proxy-off() {
+    unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+    echo "⭕ 代理已关闭"
+}
+
+function proxy-status() {
+    if [[ -n "${http_proxy:-}" ]]; then
+        echo "✅ 代理开启：$http_proxy"
+    else
+        echo "⭕ 代理关闭"
+    fi
+}
+
+# ── 回收站 rm 命令（移动到废纸篓而不是永久删除）──
+# 用法：rm <files>          → 移动到 ~/.Trash
+#       rm -f <files>       → 强制直接删除（不进回收站）
+#       rm --clear         → 清空回收站
+function rm() {
+    # 检查是否调用外部 rm 命令（避免递归）
+    if [[ "$1" == "--external" ]]; then
+        shift
+        command rm "$@"
+        return $?
+    fi
+    
+    # 回收站目录（使用 /tmp，避免复杂路径和权限问题）
+    local TRASH_DIR="/tmp/${USER}_trash"
+    [[ ! -d "$TRASH_DIR" ]] && mkdir -p "$TRASH_DIR"
+    
+    # 清空回收站模式
+    if [[ "$1" == "--clear" ]]; then
+        echo "⚠️  即将清空 Trash 目录：$TRASH_DIR"
+        read "response?确认继续？[y/N]: "
+        if [[ "$response" =~ ^[yY]$ ]]; then
+            rm --external -rf "$TRASH_DIR"/* "$TRASH_DIR"/.[^.]* 2>/dev/null || true
+            echo "🗑️  回收站已清空"
+        else
+            echo "❌ 操作已取消"
+        fi
+        return 0
+    fi
+    
+    # 分离参数和文件
+    local force=false
+    local interactive=false
+    local files=()
+    
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -f|--force)
+                force=true
+                shift
+                ;;
+            -i|--interactive)
+                interactive=true
+                shift
+                ;;
+            -*)
+                # 其他参数直接传递给 external rm
+                command rm --external "$@"
+                return $?
+                ;;
+            *)
+                files+=("$1")
+                shift
+                ;;
+        esac
+    done
+    
+    # 没有文件，显示帮助
+    if [[ ${#files[@]} -eq 0 ]]; then
+        echo "💡 智能回收站 rm（避免误删）"
+        echo "  普通模式：rm <files>          → 移动到回收站"
+        echo "  强制模式：rm -f <files>       → 直接删除（不进回收站）"
+        echo "  清空回收站：rm --clear"
+        echo "  原生 rm：   builtin rm         → 不使用别名"
+        return 1
+    fi
+    
+    # 强制删除模式：直接调用原生 rm
+    if [[ "$force" == "true" ]]; then
+        command rm --external "${files[@]}"
+        return $?
+    fi
+    
+    # 逐个处理文件
+    local success=0
+    for file in "${files[@]}"; do
+        # 检查文件是否存在
+        if [[ ! -e "$file" ]]; then
+            echo "❌ '$file' 不存在"
+            continue
+        fi
+        
+        # 交互式确认
+        if [[ "$interactive" == "true" ]]; then
+            read "response?确认删除 '$file'？[y/N]: "
+            if [[ ! "$response" =~ ^[yY]$ ]]; then
+                echo "⏭️  跳过 '$file'"
+                continue
+            fi
+        fi
+        
+        # 获取文件名（带冲突处理）
+        local basename="${file:t}"
+        local target="$TRASH_DIR/$basename"
+        local counter=1
+        
+        # 处理文件名冲突
+        while [[ -e "$target" ]]; do
+            if [[ -f "$target" ]]; then
+                target="$TRASH_DIR/${basename:r}_${counter}.${basename:e}"
+            else
+                target="$TRASH_DIR/${basename}_${counter}"
+            fi
+            ((counter++))
+        done
+        
+        # 移动到回收站
+        {
+            echo "🗑️  '$file' → 已移至回收站"
+            local target_dir="${target:h}"
+            [[ ! -d "$target_dir" ]] && mkdir -p "$target_dir" && echo "DEBUG: Created directory $target_dir" >&2
+            if mv -f "$file" "$target" 2>/dev/null; then
+                echo "✅ Successfully moved '$file' to '$target'" >&2
+                ((success++))
+            else
+                echo "❌ mv failed for '$file' to '$target'" >&2
+                ((success--))
+            fi
+        }
+    done
+    
+    return $((success < 0 ? 1 : 0))
+}
