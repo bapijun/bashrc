@@ -89,50 +89,53 @@ function proxy-status() {
 }
 
 # ── 回收站 rm 命令（移动到废纸篓而不是永久删除）──
-# 用法：rm <files>          → 移动到 ~/.Trash
-#       rm -f <files>       → 强制直接删除（不进回收站）
-#       rm --clear         → 清空回收站
+# 用法：rm <files>          → 移动到废纸篓（需确认）
+#       rm -f <files>       → 移动到废纸篓（跳过确认）
+#       rm -r <dir>         → 目录移动到废纸篓
+#       rm --clear          → 清空回收站
 function rm() {
-    # 默认开启交互确认（更安全）
-    local interactive=true
-    
-    # 检查是否调用外部 rm 命令（避免递归）
+    # 内部逃生门：绕过函数直接调用系统 rm
     if [[ "$1" == "--external" ]]; then
         shift
         command rm "$@"
         return $?
     fi
-    
-    # 回收站目录（支持多用户，考虑 sudo 情况）
-    local TRASH_DIR="/tmp/${USER}_trash"
-    # 如果是 sudo 操作，确保放到原始用户的回收站
-    if [[ -n "${SUDO_USER:-}" ]]; then
-        TRASH_DIR="/tmp/${SUDO_USER}_trash"
+
+    # 回收站目录：macOS 系统废纸篓 ~/.Trash；不可写时回退 /tmp
+    local TRASH_DIR="$HOME/.Trash"
+    if ! mkdir -p "$TRASH_DIR" 2>/dev/null || [[ ! -w "$TRASH_DIR" ]]; then
+        TRASH_DIR="/tmp/${USER}_trash"
+        mkdir -p "$TRASH_DIR"
     fi
-    [[ ! -d "$TRASH_DIR" ]] && mkdir -p "$TRASH_DIR"
-    
+
     # 清空回收站模式
+    local response
     if [[ "$1" == "--clear" ]]; then
         echo "⚠️  即将清空 Trash 目录：$TRASH_DIR"
         read "response?确认继续？[y/N]: "
         if [[ "$response" =~ ^[yY]$ ]]; then
-            rm --external -rf "$TRASH_DIR"/* "$TRASH_DIR"/.[^.]* 2>/dev/null || true
+            find "$TRASH_DIR" -mindepth 1 -delete 2>/dev/null
             echo "🗑️  回收站已清空"
         else
             echo "❌ 操作已取消"
         fi
         return 0
     fi
-    
-    # 分离参数和文件
-    local force=false
+
+    # 解析参数
+    local interactive=true
+    local verbose=false
     local files=()
-    
+    local opts j
+
     while [[ $# -gt 0 ]]; do
         case "$1" in
+            --)
+                shift
+                files+=("$@")
+                break
+                ;;
             -f|--force)
-                force=true
-                # 强制模式下关闭交互确认
                 interactive=false
                 shift
                 ;;
@@ -141,9 +144,19 @@ function rm() {
                 shift
                 ;;
             -*)
-                # 其他参数直接传递给 external rm
-                command rm --external "$@"
-                return $?
+                # 组合参数逐字符解析：f=跳过确认 i=确认 v=显示mv输出 r/R=目录(忽略)
+                opts="${1#-}"
+                j=1
+                while [[ $j -le ${#opts} ]]; do
+                    case "${opts[$j]}" in
+                        f|F) interactive=false ;;
+                        i|I) interactive=true ;;
+                        v|V) verbose=true ;;
+                        *) ;;  # 未知选项忽略，仍进回收站
+                    esac
+                    j=$((j+1))
+                done
+                shift
                 ;;
             *)
                 files+=("$1")
@@ -151,45 +164,33 @@ function rm() {
                 ;;
         esac
     done
-    
-    # 没有文件，显示帮助
-    if [[ ${#files[@]} -eq 0 ]]; then
-        echo "💡 智能回收站 rm（避免误删）"
-        echo "  普通模式：rm <files>          → 移动到回收站"
-        echo "  强制模式：rm -f <files>       → 直接删除（不进回收站）"
-        echo "  清空回收站：rm --clear"
-        echo "  原生 rm：   builtin rm         → 不使用别名"
-        return 1
-    fi
-    
-    # 强制删除模式：直接调用原生 rm (跳过所有函数逻辑)
-    if [[ "$force" == "true" ]]; then
-        command rm --external "${files[@]}"
-        return $?
-    fi
-    
+
     # 没有文件，显示帮助
     if [[ ${#files[@]} -eq 0 ]]; then
         echo "💡 智能回收站 rm（避免误删）"
         echo "  普通模式：rm <files>         → 移动到回收站（默认确认）"
-        echo "  强制模式：rm -f <files>      → 直接删除（不进回收站）"
-        echo "  交互模式：rm -i <files>      → 确认后删除"
+        echo "  快速模式：rm -f <files>      → 移动到回收站（跳过确认）"
+        echo "  目录模式：rm -r <dir>        → 移动到回收站"
         echo "  清空回收站：rm --clear"
-        echo ""
-        echo "✅ 默认安全：每次删除都需要确认"
-        echo "⚡ 快速删除：rm -f 跳过确认直接删除"
+        echo "  真删文件：  command rm <files>"
         return 1
     fi
-    
+
+    # mv 选项
+    local -a mv_flags
+    mv_flags=(-f)
+    [[ "$verbose" == "true" ]] && mv_flags+=(-v)
+
     # 逐个处理文件
-    local success=0
+    local fail=0
+    local file basename target counter stem ext
     for file in "${files[@]}"; do
-        # 检查文件是否存在
         if [[ ! -e "$file" ]]; then
             echo "❌ '$file' 不存在"
+            fail=$((fail+1))
             continue
         fi
-        
+
         # 交互式确认
         if [[ "$interactive" == "true" ]]; then
             read "response?确认删除 '$file'？[y/N]: "
@@ -198,36 +199,29 @@ function rm() {
                 continue
             fi
         fi
-        
-        # 获取文件名（带冲突处理）
-        local basename="${file:t}"
-        local target="$TRASH_DIR/$basename"
-        local counter=1
-        
-        # 处理文件名冲突
+
+        # 冲突改名：stem_N.ext 或 name_N
+        basename="${file:t}"
+        target="$TRASH_DIR/$basename"
+        counter=1
         while [[ -e "$target" ]]; do
-            if [[ -f "$target" ]]; then
-                target="$TRASH_DIR/${basename:r}_${counter}.${basename:e}"
+            stem="${basename:r}"
+            ext="${basename:e}"
+            if [[ -f "$target" && -n "$stem" && -n "$ext" ]]; then
+                target="$TRASH_DIR/${stem}_${counter}.${ext}"
             else
                 target="$TRASH_DIR/${basename}_${counter}"
             fi
             ((counter++))
         done
-        
-        # 移动到回收站
-        {
+
+        if command mv "${mv_flags[@]}" -- "$file" "$target" 2>/dev/null; then
             echo "🗑️  '$file' → 已移至回收站"
-            local target_dir="${target:h}"
-            [[ ! -d "$target_dir" ]] && mkdir -p "$target_dir" && echo "DEBUG: Created directory $target_dir" >&2
-            if mv -f "$file" "$target" 2>/dev/null; then
-                echo "✅ Successfully moved '$file' to '$target'" >&2
-                ((success++))
-            else
-                echo "❌ mv failed for '$file' to '$target'" >&2
-                ((success--))
-            fi
-        }
+        else
+            echo "❌ 移动 '$file' 到回收站失败"
+            fail=$((fail+1))
+        fi
     done
-    
-    return $((success < 0 ? 1 : 0))
+
+    [[ $fail -eq 0 ]]
 }

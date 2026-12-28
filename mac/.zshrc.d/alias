@@ -21,7 +21,7 @@ alias make='clear && make'
 alias m='make'
 
 # Some more, to avoid mistakes
-# rm is now a smart function that moves files to ~/tmp/${USER}_trash
+# rm is now a smart function that moves files to ~/.Trash (system trash)
 alias cp='cp -i'
 alias mv='mv -i'
 

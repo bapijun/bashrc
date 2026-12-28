@@ -120,3 +120,139 @@ function unproxy(){
     unset all_proxy
     echo -e "proxy off"
 }
+
+# ── 回收站 rm 命令（移动到回收站而不是永久删除）──
+# 用法：rm <files>          → 移动到回收站（需确认）
+#       rm -f <files>       → 移动到回收站（跳过确认）
+#       rm -r <dir>         → 目录移动到回收站
+#       rm --clear          → 清空回收站
+function rm() {
+    # 内部逃生门：绕过函数直接调用系统 rm
+    if [[ "$1" == "--external" ]]; then
+        shift
+        command rm "$@"
+        return $?
+    fi
+
+    # 回收站目录
+    local TRASH_DIR="/tmp/${USER}_trash"
+    mkdir -p "$TRASH_DIR"
+
+    # 清空回收站模式
+    local response
+    if [[ "$1" == "--clear" ]]; then
+        echo "⚠️  即将清空 Trash 目录：$TRASH_DIR"
+        read -p "确认继续？[y/N]: " response
+        if [[ "$response" =~ ^[yY]$ ]]; then
+            find "$TRASH_DIR" -mindepth 1 -delete 2>/dev/null
+            echo "🗑️  回收站已清空"
+        else
+            echo "❌ 操作已取消"
+        fi
+        return 0
+    fi
+
+    # 解析参数
+    local interactive=true
+    local verbose=false
+    local files=()
+    local opts j ch
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --)
+                shift
+                files+=("$@")
+                break
+                ;;
+            -f|--force)
+                interactive=false
+                shift
+                ;;
+            -i|--interactive)
+                interactive=true
+                shift
+                ;;
+            -*)
+                # 组合参数逐字符解析：f=跳过确认 i=确认 v=显示mv输出 r/R=目录(忽略)
+                opts="${1#-}"
+                for ((j=0; j<${#opts}; j++)); do
+                    ch="${opts:$j:1}"
+                    case "$ch" in
+                        f|F) interactive=false ;;
+                        i|I) interactive=true ;;
+                        v|V) verbose=true ;;
+                        *) ;;  # 未知选项忽略，仍进回收站
+                    esac
+                done
+                shift
+                ;;
+            *)
+                files+=("$1")
+                shift
+                ;;
+        esac
+    done
+
+    # 没有文件，显示帮助
+    if [[ ${#files[@]} -eq 0 ]]; then
+        echo "💡 智能回收站 rm（避免误删）"
+        echo "  普通模式：rm <files>         → 移动到回收站（默认确认）"
+        echo "  快速模式：rm -f <files>      → 移动到回收站（跳过确认）"
+        echo "  目录模式：rm -r <dir>        → 移动到回收站"
+        echo "  清空回收站：rm --clear"
+        echo "  真删文件：  command rm <files>"
+        return 1
+    fi
+
+    # mv 选项
+    local mv_flags=(-f)
+    [[ "$verbose" == "true" ]] && mv_flags+=(-v)
+
+    # 逐个处理文件
+    local fail=0
+    local file base target counter stem ext
+    for file in "${files[@]}"; do
+        if [[ ! -e "$file" ]]; then
+            echo "❌ '$file' 不存在"
+            fail=$((fail+1))
+            continue
+        fi
+
+        # 交互式确认
+        if [[ "$interactive" == "true" ]]; then
+            read -p "确认删除 '$file'？[y/N]: " response
+            if [[ ! "$response" =~ ^[yY]$ ]]; then
+                echo "⏭️  跳过 '$file'"
+                continue
+            fi
+        fi
+
+        # 冲突改名：stem_N.ext 或 name_N（dotfile/无扩展名走 name_N）
+        base="${file##*/}"
+        target="$TRASH_DIR/$base"
+        counter=1
+        while [[ -e "$target" ]]; do
+            stem=""; ext=""
+            if [[ "$base" == *.* && -n "${base%.*}" && "${base%.*}" != "$base" ]]; then
+                stem="${base%.*}"
+                ext="${base##*.}"
+            fi
+            if [[ -f "$target" && -n "$stem" && -n "$ext" ]]; then
+                target="$TRASH_DIR/${stem}_${counter}.${ext}"
+            else
+                target="$TRASH_DIR/${base}_${counter}"
+            fi
+            counter=$((counter+1))
+        done
+
+        if command mv "${mv_flags[@]}" -- "$file" "$target" 2>/dev/null; then
+            echo "🗑️  '$file' → 已移至回收站"
+        else
+            echo "❌ 移动 '$file' 到回收站失败"
+            fail=$((fail+1))
+        fi
+    done
+
+    [[ $fail -eq 0 ]]
+}
