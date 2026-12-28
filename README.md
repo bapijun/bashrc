@@ -32,6 +32,23 @@ Simple and helpful bash (Linux) / zsh (macOS) settings.
 - 两套配置语法不同（zsh 的 `setopt`/`precmd`/`%n` 等与 bash 不通用），请勿混用
 - macOS 上的 `ls` 是 BSD 版本，使用 `ls -G` 而非 `ls --color=auto`
 
+### 智能 rm（回收站）
+
+`rm` 被重写为安全版本，删除的文件会进入回收站而不是直接消失：
+
+```bash
+rm file.txt          # 确认后移入回收站
+rm -f file.txt       # 跳过确认，移入回收站
+rm -r dir            # 目录移入回收站（同样需确认）
+rm -rf dir           # 跳过确认，目录移入回收站
+rm --clear           # 清空回收站
+```
+
+- **不会真删**：`-f` 只表示跳过确认，文件依然进回收站；要真删请显式使用 `command rm <files>` 或 `/bin/rm`
+- **回收站位置**：macOS 为系统废纸篓 `~/.Trash`（Finder 可见）；Linux 为 `/tmp/${USER}_trash`（重启后清空）
+- 同名文件冲突时自动重命名为 `name_1.ext`
+- `rm` 无参数时显示帮助
+
 ### 依赖
 
 本项目使用了 [z.sh](https://github.com/rupa/z) 作为跳转方式。
